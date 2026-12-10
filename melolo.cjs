@@ -672,7 +672,7 @@ async function oracleRequest(url, body) {
     try {
       const mod = (http && http.request) ? http : require('http');
       const rq = mod.request({
-        host: process.env.ORACLE_HOST || '161.120.177.213', port: process.env.ORACLE_PORT || 8765,
+        host: process.env.ORACLE_HOST || '100.97.153.107', port: process.env.ORACLE_PORT || 8765,
         path: '/req', method: 'POST',
         headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
         timeout: 45000,
@@ -789,6 +789,82 @@ async function main() {
   } else if (cmd === 'drama') {
     const o = await postJson('video', q);
     cleanDrama(o);
+  } else if (cmd === 'getvideo') {
+    if (!q) throw new Error('pakai: node melolo.cjs getvideo "<judul drama>" [ep] [--def 360p]');
+    const def = opts.def || process.env.DEF || null;
+    const epFilter = (args[1] && !args[1].startsWith('--')) ? parseInt(args[1], 10) : null;
+    const so0 = await rawGet('search', { query: q, offset: '0', limit: '30' });
+    const sj0 = losslessJsonParse(so0.text);
+    const rows = [];
+    const walk = (n) => {
+      if (Array.isArray(n)) n.forEach(walk);
+      else if (n && typeof n === 'object') {
+        if (n.book_name && n.book_id) rows.push(n);
+        Object.values(n).forEach(walk);
+      }
+    };
+    walk(sj0.data || {});
+    const qw = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const score = (t) => qw.reduce((s, w) => s + (t.toLowerCase().includes(w) ? 1 : 0), 0) / qw.length;
+    // pagination: cari di 4 halaman berikut kalau belum ada yang cocok semua kata
+    for (let off = 30; off < 120 && !rows.some((r) => score(r.book_name || '') === 1); off += 30) {
+      const so = await rawGet('search', { query: q, offset: String(off), limit: '30' });
+      walk(losslessJsonParse(so.text).data || {});
+    }
+    if (!rows.length) throw new Error('drama "' + q + '" gak ketemu di search');
+    const best = rows.reduce((a, b) => (score(b.book_name || '') > score(a.book_name || '') ? b : a));
+    if (opts.id) {
+      best.book_id = String(opts.id);
+      console.log('Override id via --id: ' + opts.id);
+    }
+    console.log('Drama : ' + best.book_name + '  (id=' + best.book_id + ')');
+    if (score(best.book_name || '') < 1 && !opts.id) {
+      console.log('(judul persis gak ada di index search — pakai --id <series_id> kalau ini bukan drama yang dimaksud)');
+    }
+    const do_ = await postJson('video', String(best.book_id));
+    const dj = losslessJsonParse(do_.text);
+    if (!dj || dj.code !== 0) throw new Error('drama API code ' + (dj && dj.code) + ' ' + ((dj && dj.message) || ''));
+    const eps = [];
+    const walk2 = (n) => {
+      if (Array.isArray(n)) n.forEach(walk2);
+      else if (n && typeof n === 'object') {
+        if (n.vid && n.vid_index) eps.push(n);
+        Object.values(n).forEach(walk2);
+      }
+    };
+    walk2(dj.data || {});
+    const seen = new Set();
+    const list = eps.filter((r) => !seen.has(r.vid) && seen.add(r.vid)).sort((a, b) => (a.vid_index || 0) - (b.vid_index || 0));
+    const targets = epFilter ? list.filter((r) => r.vid_index === epFilter) : list;
+    if (!targets.length) throw new Error('ep ' + epFilter + ' gak ada (total ' + list.length + ')');
+    console.log('Episode total: ' + list.length + (epFilter ? ' | minta: Ep.' + epFilter : ''));
+    for (const r of targets) {
+      try {
+        const vo = await postJson('multimodel', String(r.vid));
+        const vj = losslessJsonParse(vo.text);
+        const d = vj && vj.code === 0 && vj.data && vj.data[String(r.vid)];
+        if (!d) throw new Error((vj && vj.message) || 'no data');
+        const vm = losslessJsonParse(typeof d.video_model === 'string' ? d.video_model : JSON.stringify(d.video_model));
+        const vl = (vm && vm.video_list) || {};
+        const keys = Object.keys(vl);
+        const pick = def ? keys.find((k) => vl[k].definition === def) : keys[keys.length - 1];
+        if (!pick) throw new Error('def ' + def + ' tidak ada (' + keys.map((k) => vl[k].definition).join(',') + ')');
+        const v = vl[pick];
+        const url = Buffer.from(String(v.main_url || v.backup_url_1), 'base64').toString('utf8');
+        console.log('Ep.' + r.vid_index + '\t[' + v.definition + (v.encrypt ? ' encrypt' : '') + ']');
+        console.log('  ' + url);
+        if (opts.download || process.env.DOWNLOAD) {
+          const fs2 = require('fs');
+          const dir = opts.outdir || 'mp4_getvideo';
+          fs2.mkdirSync(dir, { recursive: true });
+          const out = dir + '/Ep.' + String(r.vid_index).padStart(2, '0') + '.mp4';
+          console.log('  -> download ke ' + out);
+          require('child_process').execSync('curl -s -o "' + out + '" "' + url + '"', { stdio: 'inherit', timeout: 600000 });
+        }
+      } catch (e) {
+        console.log('Ep.' + r.vid_index + '\tGAGAL: ' + String(e.message).slice(0, 80));
+      }
+    }
   } else if (cmd === 'allep') {
     if (!q) throw new Error('pakai: node melolo.cjs allep <series_id> [--def 360p]');
     const def = opts.def || process.env.DEF || null;
