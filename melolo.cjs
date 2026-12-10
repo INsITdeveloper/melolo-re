@@ -672,7 +672,7 @@ async function oracleRequest(url, body) {
     try {
       const mod = (http && http.request) ? http : require('http');
       const rq = mod.request({
-        host: process.env.ORACLE_HOST || '127.0.0.1', port: process.env.ORACLE_PORT || 8765,
+        host: process.env.ORACLE_HOST || '161.120.177.213', port: process.env.ORACLE_PORT || 8765,
         path: '/req', method: 'POST',
         headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
         timeout: 45000,

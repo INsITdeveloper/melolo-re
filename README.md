@@ -60,6 +60,14 @@ Langkah:
    ORACLE_HOST=<ip-server> node melolo.cjs url <video_id>
    ```
 
+### Cara paling gampang (tanpa setup apa pun)
+
+Public oracle sudah tersedia:
+```
+node melolo.cjs url <video_id>            # langsung, default ORACLE_HOST sudah mengarah ke server publik
+```
+Kalau server publik down/sibuk, jalankan oracle sendiri dengan langkah di atas dan set `ORACLE_HOST=ip-anda`.
+
 Catatan:
 - Identitas device default di `melolo.cjs` adalah identitas disposable (env
   `VDID/VIID/VCDID/VOUID/VVC/VVN` untuk override). `pm clear` di app aman —
