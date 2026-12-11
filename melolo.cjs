@@ -9,9 +9,9 @@
  * ===== SETTING (edit di sini) ===== */
 const SETTING = {
   region: 'ID',              // US, ID, MY, TH, PH, VN, BR, SG, ...
-  device_type: 'CPH2043',    // model HP (spoof)
-  device_brand: 'OPPO',      // brand (spoof)
-  device_model: 'CPH2043',   // yang muncul di user-agent
+  device_type: 'SM-A155F',    // model HP (spoof)
+  device_brand: 'samsung',      // brand (spoof)
+  device_model: 'SM-A155F',   // yang muncul di user-agent
 };
 
 let fs, path, zlib, crypto, http, https;
@@ -55,7 +55,7 @@ const PROF = Object.assign({
   os_api: 31,
   sdk_version: 'v04.04.05-ov-android',
   sdk_version_int: 134744640,
-  cdid: '8abd5cef-e474-4f12-8150-ddb5435d3ca2',
+  cdid: '4153216d-0269-4cb1-ac11-195f2f1f8f02',
   resolution: '720*1184',
   dpi: '160',
   user_agent: `com.worldance.drama/55119 (Linux; U; Android 12; en; ${SETTING.device_model}; Build/SP1A.210812.016;tt-ok/3.12.13.21)`,
@@ -662,7 +662,7 @@ const APP_QUERY = [
 function appExactUrl(epKey) {
   const ep = EP[epKey];
   if (!ep) throw new Error('endpoint nggak dikenal: ' + epKey);
-  return HOST + ep.path + '?' + APP_QUERY;
+  const _u = HOST + ep.path + '?' + APP_QUERY; if (process.env.DEBUG_URL) console.error('[URL]', _u); return _u;
 }
 
 async function oracleRequest(url, body) {
@@ -720,7 +720,7 @@ async function postJson(epKey, id) {
       biz_param: { detail_page_version: 0, device_level: 3, disable_digg_stat: false, disable_video_relate_book: false,
         need_all_video_definition: true, need_mp4_align: false, use_os_player: false, use_server_dns: false,
         video_platform: 1024 },
-      mixed_video_id_map: { "1": [String(id)] },
+      mixed_video_id_map: { "1004": [String(id)] },
       video_id: String(id),
     });
   } else {
@@ -737,6 +737,7 @@ async function postJson(epKey, id) {
   if (process.env.VCOOKIE) headers.cookie = process.env.VCOOKIE;
   if (process.env.VHDR) Object.assign(headers, JSON.parse(process.env.VHDR));
   headers['content-type'] = 'application/json; charset=utf-8';
+  if (process.env.DEBUG_URL) console.error("[REQ]", url, body.slice(0, 400));
   const orc = await oracleRequest(url, body);
   if (orc) return { status: orc.status, url: url + ' [oracle]', text: orc.body.toString('utf8') };
   const r = await request('POST', url, headers, body);
@@ -935,10 +936,10 @@ async function main() {
     show('VIDEO MODEL ' + q, o);
   } else if (cmd === 'url') {
     if (!q) throw new Error('pakai: node melolo.cjs url <video_id> [def]');
-    const o = await postJson('multimodel', q);
+    const vid = String(q).trim().split(/\s+/)[0]; const o = await postJson('multimodel', vid);
     const j = losslessJsonParse(o.text);
     if (!j || j.code !== 0) throw new Error('API code ' + (j && j.code) + ' ' + ((j && j.message) || o.text.slice(0, 120)));
-    const d = j.data && j.data[String(q)];
+    const d = j.data && j.data[vid];
     if (!d) throw new Error('data kosong untuk vid ' + q);
     const vmStr = d.video_model || '';
     const vm = losslessJsonParse(typeof vmStr === 'string' ? vmStr : JSON.stringify(vmStr));
